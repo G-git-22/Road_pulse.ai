@@ -33,6 +33,7 @@ export const config = {
     consumerGroup: process.env.CONDENSE_CONSUMER_GROUP ?? 'roadpulse-intelligence-engine',
     apiKey: process.env.CONDENSE_API_KEY ?? '',
     apiSecret: process.env.CONDENSE_API_SECRET ?? '',
+    webhookSecret: process.env.CONDENSE_WEBHOOK_SECRET ?? '',
     pollIntervalMs: Number(process.env.CONDENSE_POLL_INTERVAL_MS ?? 2000),
   },
   openAiApiKey: process.env.OPENAI_API_KEY ?? '',

@@ -8,11 +8,11 @@ import {
   type AuthenticatedRequest,
 } from '../auth/auth.ts';
 import { verifyPassword } from '../db/database.ts';
-import { ROAD_SEGMENTS } from '../config.ts';
+import { config, ROAD_SEGMENTS } from '../config.ts';
 import { answerSafetyQuery } from '../engines/aiExplainer.ts';
 import type { RoadPulsePipeline } from '../pipeline.ts';
 import type { ScenarioId } from '../simulator/simulator.ts';
-import type { UserRole } from '../../../shared/contracts.ts';
+import type { TelemetryPacket, UserRole } from '../../../shared/contracts.ts';
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -54,13 +54,42 @@ export function createApiRouter(pipeline: RoadPulsePipeline): Router {
     }
   );
 
-  router.post('/condense/ingest', requireAuth, requireRole('SUPER_ADMIN'), (req, res) => {
-    if (pipeline.getMode() !== 'condense') {
-      res.status(409).json({ error: 'System is currently in simulation mode. Switch to condense mode first.' });
+  router.post('/condense/ingest', (req: AuthenticatedRequest, res, next) => {
+    const webhookSecret = config.condense.webhookSecret;
+    const authHeader = req.headers.authorization ?? '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const headerSecret = typeof req.headers['x-condense-secret'] === 'string' ? req.headers['x-condense-secret'] : '';
+
+    if (webhookSecret && (bearer === webhookSecret || headerSecret === webhookSecret)) {
+      next();
       return;
     }
-    const result = pipeline.condense.ingestExternalMessage(req.body ?? {});
-    res.status(result.accepted ? 202 : 400).json(result);
+    requireAuth(req, res, () => requireRole('SUPER_ADMIN')(req, res, next));
+  }, (req, res) => {
+    if (pipeline.getMode() !== 'condense') {
+      pipeline.switchMode('condense');
+    }
+    const items = Array.isArray(req.body) ? req.body : [req.body ?? {}];
+    const results = items.map((rawItem: Record<string, unknown>) => {
+      const normalized = {
+        ...rawItem,
+        event_id: rawItem.event_id ?? `CND_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        timestamp_utc: rawItem.timestamp_utc ?? rawItem.event_start_utc ?? new Date().toISOString(),
+        vehicle_id: rawItem.vehicle_id ?? rawItem.asset_id,
+        latitude: rawItem.latitude ?? rawItem.lat,
+        longitude: rawItem.longitude ?? rawItem.lon,
+        brake_position_percent: rawItem.brake_position_percent ?? rawItem.brake_pedal_position_pct,
+        yaw_rate_dps: rawItem.yaw_rate_dps ?? rawItem.yaw_rate_deg_per_sec,
+      };
+      return pipeline.condense.ingestExternalMessage(normalized as Partial<TelemetryPacket>);
+    });
+    const acceptedCount = results.filter((r) => r.accepted).length;
+    res.status(acceptedCount > 0 ? 202 : 400).json({
+      accepted: acceptedCount > 0,
+      accepted_count: acceptedCount,
+      total: results.length,
+      results,
+    });
   });
 
   router.get('/road-segments', requireAuth, (_req, res) => {
