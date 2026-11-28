@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: roadpulse-ai
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build
+    startCommand: cd backend && node --experimental-strip-types src/server.ts
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_SOURCE_MODE
+        value: simulation
+      - key: JWT_SECRET
+        generateValue: true

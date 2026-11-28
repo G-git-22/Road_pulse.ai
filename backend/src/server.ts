@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
 import cors from 'cors';
@@ -19,6 +21,15 @@ export function createAppServer(dbPath = config.sqlitePath) {
   const pipeline = new RoadPulsePipeline(db, wsHub);
 
   app.use('/api', createApiRouter(pipeline));
+
+  // Serve built React frontend in production / single-container cloud deployments
+  const frontendDist = path.resolve(process.cwd(), '../frontend/dist');
+  if (fs.existsSync(frontendDist)) {
+    app.use(express.static(frontendDist));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(frontendDist, 'index.html'));
+    });
+  }
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const msg = err instanceof Error ? err.message : 'Internal server error';
