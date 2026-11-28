@@ -4,6 +4,7 @@ import { useAppStore } from '../store/useAppStore';
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const GOOGLE_MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined;
+const CARTO_API_KEY = import.meta.env.VITE_CARTO_API_KEY as string | undefined;
 
 const DARK_MAP_STYLES = [
   { elementType: 'geometry', stylers: [{ color: '#0b1019' }] },
@@ -92,7 +93,11 @@ export const RoadMap2D: React.FC<{ heightClass?: string }> = ({ heightClass = 'h
       attributionControl: false,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    const cartoUrl = CARTO_API_KEY
+      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?api_key=${encodeURIComponent(CARTO_API_KEY)}`
+      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+
+    L.tileLayer(cartoUrl, {
       maxZoom: 19,
     }).addTo(map);
 
