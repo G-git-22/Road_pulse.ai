@@ -15,6 +15,7 @@ import { apiFetch } from '../api/client';
 import { RoadMap2D } from '../components/RoadMap2D';
 import { RoadScene3D } from '../components/RoadScene3D';
 import { RightIntelligencePanel } from '../components/RightIntelligencePanel';
+import { CondenseProofPanel } from '../components/CondenseProofPanel';
 
 export const CommandCentre: React.FC = () => {
   const {
@@ -177,6 +178,9 @@ export const CommandCentre: React.FC = () => {
           <div className="text-2xl font-semibold font-mono text-white mt-1">{events.length}</div>
         </div>
       </div>
+
+      {/* Condense Pipeline Proof & Live Stream Monitor */}
+      <CondenseProofPanel />
 
       {/* Main Grid: Map/3D + Right Intelligence Panel */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">

@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileDown, MessageSquarePlus, Search } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { apiFetch } from '../api/client';
+import { RiskPassport } from '../components/RiskPassport';
 import type { EpisodeStatus } from '../../../shared/contracts';
 
 export const CollectiveEpisodes: React.FC = () => {
-  const { user, episodes, events, advisories, setSelectedEpisodeId, selectedEpisodeId } = useAppStore();
+  const { user, episodes, setSelectedEpisodeId, selectedEpisodeId } = useAppStore();
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [noteInput, setNoteInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -163,49 +164,7 @@ export const CollectiveEpisodes: React.FC = () => {
                 )}
               </div>
 
-              <div className="bg-[#090d14] p-3.5 rounded-lg border border-slate-800">
-                <div className="text-xs font-semibold text-cyan-300 mb-1">
-                  Grounded Evidence Explanation
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">{activeEp.ai_explanation}</p>
-              </div>
-
-              <div>
-                <div className="text-xs font-semibold text-slate-400 uppercase mb-2">
-                  Supporting Events ({activeEp.contributing_event_ids.length})
-                </div>
-                <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                  {events
-                    .filter((e) => activeEp.contributing_event_ids.includes(e.event_id))
-                    .map((ev) => (
-                      <div
-                        key={ev.event_id}
-                        className="bg-[#090d14] p-2.5 rounded border border-slate-800 text-xs flex justify-between gap-2"
-                      >
-                        <div>
-                          <span className="font-mono text-cyan-300">{ev.vehicle_id}</span> ·{' '}
-                          <span className="text-slate-300">{ev.explanation}</span>
-                        </div>
-                        <span className="font-mono text-[11px] text-amber-300 shrink-0">
-                          {ev.severity}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs font-semibold text-slate-400 uppercase mb-1.5">
-                  Safety Advisories Triggered (
-                  {advisories.filter((a) => a.episode_id === activeEp.episode_id).length})
-                </div>
-                <div className="text-xs text-slate-400">
-                  {advisories
-                    .filter((a) => a.episode_id === activeEp.episode_id)
-                    .map((a) => `${a.advisory_id} -> ${a.target_vehicle_id}`)
-                    .join(', ') || 'None issued yet'}
-                </div>
-              </div>
+              <RiskPassport episode={activeEp} />
 
               {canModify && (
                 <div className="pt-2 border-t border-slate-800">

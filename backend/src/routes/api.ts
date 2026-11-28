@@ -271,7 +271,20 @@ export function createApiRouter(pipeline: RoadPulsePipeline): Router {
     }
     const events = pipeline.getEvents().filter((e) => ep.contributing_event_ids.includes(e.event_id));
     const advisories = pipeline.relayEngine.getAdvisories().filter((a) => a.episode_id === ep.episode_id);
-    res.json({ episode: ep, events, advisories });
+    const responses = pipeline.relayEngine.getResponses().filter((r) => r.episode_id === ep.episode_id);
+    const degradedCount = events.filter((e) => e.data_quality_status !== 'VALID').length;
+    res.json({
+      episode: ep,
+      events,
+      advisories,
+      responses,
+      data_quality: {
+        total_contributing_events: events.length,
+        degraded_or_flagged_events: degradedCount,
+        limitation:
+          'Correlated telemetry does not confirm a physical road defect, collision, or causal accident prevention.',
+      },
+    });
   });
 
   router.patch(

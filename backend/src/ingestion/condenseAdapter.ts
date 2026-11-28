@@ -1,6 +1,15 @@
 import { config } from '../config.ts';
 import type { StreamStatus, TelemetryPacket } from '../../../shared/contracts.ts';
 
+export interface CondenseTraceItem {
+  event_id: string;
+  vehicle_id: string;
+  road_segment_id: string | null;
+  status: 'ACCEPTED' | 'REJECTED';
+  quality_score: number;
+  timestamp_utc: string;
+}
+
 export interface CondenseConnectionInfo {
   status: StreamStatus;
   configured: boolean;
@@ -8,27 +17,39 @@ export interface CondenseConnectionInfo {
   consumerGroup: string;
   bootstrapServers: string;
   lastConnectedUtc: string | null;
+  lastProcessedUtc: string | null;
   lastError: string | null;
   messagesConsumed: number;
+  messagesProcessed: number;
+  messagesRejected: number;
+  eventsTransformed: number;
   duplicateMessagesDropped: number;
   retryCount: number;
+  latencyMs: number | null;
+  recentTrace: CondenseTraceItem[];
 }
 
 /**
  * Mode B: Condense Live Integration Adapter.
- * Configured strictly via environment variables (CONDENSE_BOOTSTRAP_SERVERS, CONDENSE_TOPIC, etc.).
- * Never fabricates a live Condense connection when credentials or endpoints are absent.
+ * Configured strictly via environment variables or authenticated /api/condense/ingest webhook.
+ * Never fabricates a live Condense connection or metrics.
  */
 export class CondenseAdapter {
   private status: StreamStatus = 'CONDENSE DISCONNECTED';
   private lastConnectedUtc: string | null = null;
+  private lastProcessedUtc: string | null = null;
   private lastError: string | null = null;
   private messagesConsumed = 0;
+  private messagesProcessed = 0;
+  private messagesRejected = 0;
+  private eventsTransformed = 0;
   private duplicateMessagesDropped = 0;
   private retryCount = 0;
+  private latencyMs: number | null = null;
+  private recentTrace: CondenseTraceItem[] = [];
   private pollTimer: NodeJS.Timeout | null = null;
   private seenMessageIds = new Set<string>();
-  private onPacket: ((raw: unknown) => void) | null = null;
+  private onPacket: ((raw: unknown) => { accepted: boolean; qualityScore?: number }) | null = null;
   private onStatusChange: ((status: StreamStatus, info: CondenseConnectionInfo) => void) | null = null;
 
   public isConfigured(): boolean {
@@ -43,15 +64,25 @@ export class CondenseAdapter {
       consumerGroup: config.condense.consumerGroup,
       bootstrapServers: config.condense.bootstrapServers ? '***configured***' : 'not_configured',
       lastConnectedUtc: this.lastConnectedUtc,
+      lastProcessedUtc: this.lastProcessedUtc,
       lastError: this.lastError,
       messagesConsumed: this.messagesConsumed,
+      messagesProcessed: this.messagesProcessed,
+      messagesRejected: this.messagesRejected,
+      eventsTransformed: this.eventsTransformed,
       duplicateMessagesDropped: this.duplicateMessagesDropped,
       retryCount: this.retryCount,
+      latencyMs: this.latencyMs,
+      recentTrace: this.recentTrace,
     };
   }
 
+  public recordTransformedEvent(): void {
+    this.eventsTransformed += 1;
+  }
+
   public start(
-    onPacket: (raw: unknown) => void,
+    onPacket: (raw: unknown) => { accepted: boolean; qualityScore?: number },
     onStatusChange: (status: StreamStatus, info: CondenseConnectionInfo) => void
   ): void {
     this.onPacket = onPacket;
@@ -60,7 +91,7 @@ export class CondenseAdapter {
     if (!this.isConfigured()) {
       this.setStatus(
         'CONDENSE DISCONNECTED',
-        'CONDENSE_BOOTSTRAP_SERVERS is not configured. Provide Condense workspace credentials in .env to connect.'
+        'Awaiting Condense webhook push (/api/condense/ingest) or CONDENSE_BOOTSTRAP_SERVERS in .env.'
       );
       return;
     }
@@ -76,14 +107,11 @@ export class CondenseAdapter {
     this.setStatus('CONDENSE DISCONNECTED', null);
   }
 
-  /**
-   * Accepts an externally pushed Condense webhook/connector payload (e.g., from Condense HTTP sink)
-   * when authenticated and in Condense mode.
-   */
   public ingestExternalMessage(raw: Partial<TelemetryPacket>): { accepted: boolean; reason?: string } {
     const id = raw.event_id ?? `${raw.vehicle_id}-${raw.timestamp_utc}`;
     if (this.seenMessageIds.has(id)) {
       this.duplicateMessagesDropped += 1;
+      this.messagesRejected += 1;
       return { accepted: false, reason: 'Duplicate Condense message dropped' };
     }
     this.seenMessageIds.add(id);
@@ -92,8 +120,9 @@ export class CondenseAdapter {
       if (first) this.seenMessageIds.delete(first);
     }
 
+    const nowMs = Date.now();
     this.messagesConsumed += 1;
-    this.lastConnectedUtc = new Date().toISOString();
+    this.lastConnectedUtc = new Date(nowMs).toISOString();
     this.setStatus('CONDENSE CONNECTED', null);
 
     const normalized = {
@@ -102,8 +131,31 @@ export class CondenseAdapter {
       is_simulated: false,
       quality_flags: Array.isArray(raw.quality_flags) ? raw.quality_flags : [],
     };
-    this.onPacket?.(normalized);
-    return { accepted: true };
+    const res = this.onPacket?.(normalized) ?? { accepted: false };
+    if (res.accepted) {
+      this.messagesProcessed += 1;
+      this.lastProcessedUtc = new Date().toISOString();
+      if (raw.timestamp_utc && !Number.isNaN(Date.parse(raw.timestamp_utc))) {
+        const diff = nowMs - Date.parse(raw.timestamp_utc);
+        if (diff >= 0 && diff < 60_000) {
+          this.latencyMs = diff;
+        }
+      }
+    } else {
+      this.messagesRejected += 1;
+    }
+
+    this.recentTrace.unshift({
+      event_id: String(id),
+      vehicle_id: String(raw.vehicle_id ?? 'UNKNOWN'),
+      road_segment_id: raw.road_segment_id ?? null,
+      status: res.accepted ? 'ACCEPTED' : 'REJECTED',
+      quality_score: res.qualityScore ?? 0,
+      timestamp_utc: new Date().toISOString(),
+    });
+    if (this.recentTrace.length > 6) this.recentTrace.pop();
+
+    return { accepted: res.accepted };
   }
 
   private async connectAndPoll(): Promise<void> {
@@ -111,8 +163,6 @@ export class CondenseAdapter {
       try {
         const url = config.condense.bootstrapServers;
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
-          // Non-HTTP Kafka/Condense broker configured without native librdkafka;
-          // report honest status rather than faking a connection.
           this.retryCount += 1;
           this.setStatus(
             'CONNECTION ERROR',

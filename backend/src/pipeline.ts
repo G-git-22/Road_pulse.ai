@@ -205,10 +205,10 @@ export class RoadPulsePipeline {
     this.ws?.broadcast('stream.status.changed', this.getStreamStatus());
   }
 
-  public ingestRawTelemetry(raw: unknown): { accepted: boolean; reason?: string } {
+  public ingestRawTelemetry(raw: unknown): { accepted: boolean; reason?: string; qualityScore?: number } {
     const validation = this.validator.validate(raw);
     if (!validation.accepted || !validation.packet) {
-      return { accepted: false, reason: validation.reason };
+      return { accepted: false, reason: validation.reason, qualityScore: validation.qualityScore };
     }
 
     const pkt: TelemetryPacket = validation.packet;
@@ -249,6 +249,9 @@ export class RoadPulsePipeline {
       this.db.upsertDriverEvent(event);
 
       if (!isUpdate) {
+        if (pkt.source === 'condense') {
+          this.condense.recordTransformedEvent();
+        }
         this.ws?.broadcast('driver.event.created', event);
         if (event.severity === 'HIGH') {
           const ntf = this.db.addNotification(
@@ -366,7 +369,7 @@ export class RoadPulsePipeline {
       quality_score: validation.qualityScore,
     });
 
-    return { accepted: true };
+    return { accepted: true, qualityScore: validation.qualityScore };
   }
 
   public getVehicles(): VehicleState[] {
