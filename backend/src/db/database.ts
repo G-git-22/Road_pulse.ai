@@ -29,8 +29,10 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 
 export class RoadPulseDB {
   public db: DatabaseSync;
+  private dbPath: string;
 
   constructor(dbPath = config.sqlitePath) {
+    this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
@@ -146,6 +148,54 @@ export class RoadPulseDB {
     );
     for (const s of scenarios) {
       insertScenario.run(s.id, s.name, s.desc, JSON.stringify({ seed: 2026 }));
+    }
+
+    // Auto-hydrate exported cloud snapshot if database is fresh & empty (skip for :memory: tests)
+    if (this.dbPath !== ':memory:') {
+      this.hydrateFromExportIfEmpty();
+    }
+  }
+
+  private hydrateFromExportIfEmpty(): void {
+    try {
+      const countRow = this.db.prepare(`SELECT COUNT(*) as cnt FROM driver_events`).get() as { cnt: number };
+      if (countRow.cnt > 0) return;
+      const exportPath = path.resolve(process.cwd(), 'exports/roadpulse_local_export.json');
+      if (!fs.existsSync(exportPath)) return;
+      const data = JSON.parse(fs.readFileSync(exportPath, 'utf-8')) as {
+        driver_events?: Array<Record<string, unknown>>;
+        risk_episodes?: Array<Record<string, unknown>>;
+        safety_advisories?: Array<Record<string, unknown>>;
+        advisory_responses?: Array<Record<string, unknown>>;
+      };
+      for (const ev of data.driver_events ?? []) {
+        this.db.prepare(
+          `INSERT OR IGNORE INTO driver_events (event_id, vehicle_id, driver_id, trip_id, road_segment_id, timestamp_utc, end_timestamp_utc, sample_count, event_type, severity, supporting_telemetry_json, detection_method, explanation, data_quality_status, latitude, longitude, is_simulated)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          String(ev.event_id), String(ev.vehicle_id), ev.driver_id as string | null, ev.trip_id as string | null,
+          ev.road_segment_id as string | null, String(ev.timestamp_utc), String(ev.end_timestamp_utc),
+          Number(ev.sample_count ?? 1), String(ev.event_type), String(ev.severity),
+          String(ev.supporting_telemetry_json ?? '{}'), String(ev.detection_method ?? ''),
+          String(ev.explanation ?? ''), String(ev.data_quality_status ?? 'VALID'),
+          Number(ev.latitude ?? 0), Number(ev.longitude ?? 0), Number(ev.is_simulated ?? 1)
+        );
+      }
+      for (const ep of data.risk_episodes ?? []) {
+        this.db.prepare(
+          `INSERT OR IGNORE INTO risk_episodes (episode_id, road_segment_id, spatial_cell, centroid_lat, centroid_lon, start_time_utc, last_updated_utc, resolved_time_utc, supporting_vehicle_count, supporting_vehicles_json, supporting_event_count, contributing_event_ids_json, event_types_json, severity, status, trend_state, trend_score, evidence_summary, ai_explanation, notes_json, is_simulated)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          String(ep.episode_id), String(ep.road_segment_id), String(ep.spatial_cell),
+          Number(ep.centroid_lat), Number(ep.centroid_lon), String(ep.start_time_utc), String(ep.last_updated_utc),
+          ep.resolved_time_utc as string | null, Number(ep.supporting_vehicle_count), String(ep.supporting_vehicles_json),
+          Number(ep.supporting_event_count), String(ep.contributing_event_ids_json), String(ep.event_types_json),
+          String(ep.severity), String(ep.status), String(ep.trend_state), Number(ep.trend_score),
+          String(ep.evidence_summary), String(ep.ai_explanation), String(ep.notes_json ?? '[]'), Number(ep.is_simulated ?? 1)
+        );
+      }
+    } catch {
+      // ignore hydration errors on fresh test DBs
     }
   }
 

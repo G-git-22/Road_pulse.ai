@@ -371,6 +371,53 @@ export function createApiRouter(pipeline: RoadPulsePipeline): Router {
     res.send(header + rows);
   });
 
+  // --- TRIPS & HEATMAP ---
+  router.get('/trips', requireAuth, (_req, res) => {
+    const vehicles = pipeline.getVehicles();
+    const events = pipeline.getEvents();
+    const tripList = vehicles.map((v) => {
+      const tEvents = events.filter((e) => e.vehicle_id === v.vehicle_id);
+      return {
+        trip_id: v.trip_id ?? `TRIP_${v.vehicle_id}`,
+        vehicle_id: v.vehicle_id,
+        driver_id: v.driver_id,
+        driver_name: v.driver_name,
+        road_segment_id: v.road_segment_id,
+        current_speed_kmh: v.speed_kmh,
+        event_count: tEvents.length,
+        high_severity_count: tEvents.filter((e) => e.severity === 'HIGH').length,
+        seatbelt_fastened: v.seatbelt_fastened,
+        status: v.stale ? 'IDLE' : 'ACTIVE',
+      };
+    });
+    res.json(tripList);
+  });
+
+  router.get('/trips/:id/report', requireAuth, (req, res) => {
+    const tripId = String(req.params.id);
+    const v = pipeline.getVehicles().find((item) => item.trip_id === tripId);
+    const events = pipeline.getEvents().filter((e) => e.trip_id === tripId || (v && e.vehicle_id === v.vehicle_id));
+    res.json({
+      trip_id: tripId,
+      vehicle: v ?? null,
+      total_events: events.length,
+      events,
+      generated_at_utc: new Date().toISOString(),
+    });
+  });
+
+  router.get('/analytics/heatmap', requireAuth, (_req, res) => {
+    const events = pipeline.getEvents();
+    const points = events.map((e) => ({
+      lat: e.latitude,
+      lon: e.longitude,
+      weight: e.severity === 'HIGH' ? 1.0 : e.severity === 'ELEVATED' ? 0.7 : 0.4,
+      road_segment_id: e.road_segment_id,
+      event_type: e.event_type,
+    }));
+    res.json({ points, count: points.length });
+  });
+
   // --- AI ASSISTANT & NATURAL LANGUAGE SAFETY QUERY ---
   router.post('/ai/query', requireAuth, async (req, res) => {
     const question = typeof req.body?.question === 'string' ? req.body.question : '';

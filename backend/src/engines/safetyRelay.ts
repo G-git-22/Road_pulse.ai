@@ -116,10 +116,13 @@ export class SafetyRelayEngine {
       const delta = Number((v.speed_kmh - resp.speed_before_kmh).toFixed(1));
       const enteredZone = v.road_segment_id === adv.road_segment_id;
       const harshAfter = (v.longitudinal_acceleration_mps2 ?? 0) <= -3.5;
+      const reactionSec = Number(
+        ((Date.parse(now) - Date.parse(adv.issued_at_utc)) / 1000).toFixed(1)
+      );
 
       let summary = 'Monitoring post-advisory vehicle behaviour.';
       if (delta <= -3) {
-        summary = `Vehicle speed decreased by ${Math.abs(delta).toFixed(1)} km/h after the advisory.`;
+        summary = `Vehicle speed decreased by ${Math.abs(delta).toFixed(1)} km/h after the advisory (observed ${reactionSec}s post-relay).`;
       } else if (delta >= 3) {
         summary = `Vehicle speed increased by ${delta.toFixed(1)} km/h after the advisory.`;
       } else {

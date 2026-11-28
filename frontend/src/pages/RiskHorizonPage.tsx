@@ -70,6 +70,11 @@ export const RiskHorizonPage: React.FC = () => {
               </span>
             </div>
 
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>10m Proj: {(seg as unknown as { projected_score_10m?: number }).projected_score_10m ?? seg.trend_score}</span>
+              <span>Propagation: {(seg as unknown as { propagation_risk?: string }).propagation_risk ?? 'LOW'}</span>
+            </div>
+
             <div className="w-full h-1.5 bg-[#090d14] rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all ${

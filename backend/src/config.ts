@@ -67,6 +67,12 @@ export const defaultThresholds: RiskThresholds = {
   advisoryLookaheadKm: 2.2,
 };
 
+export const VEHICLE_CATEGORY_CALIBRATION: Record<string, { brakeScale: number; lateralScale: number }> = {
+  'Heavy Freight Truck': { brakeScale: 0.92, lateralScale: 0.9 },
+  'Express Tractor-Trailer': { brakeScale: 0.95, lateralScale: 0.88 },
+  'Medium Cargo Van': { brakeScale: 1.05, lateralScale: 1.05 },
+};
+
 /**
  * Synthetic & representative road corridor segments anchored around Bengaluru ORR (12.928, 77.633)
  * matching the representative TRUCK_031..TRUCK_035 coordinates.
