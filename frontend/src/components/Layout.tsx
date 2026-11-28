@@ -26,25 +26,26 @@ import type { UserRole } from '../../../shared/contracts';
 interface NavItem {
   id: PageId;
   label: string;
+  section: 'OPERATIONS' | 'INTELLIGENCE' | 'GOVERNANCE';
   icon: React.FC<{ className?: string }>;
   roles?: UserRole[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'command_centre', label: 'Command Centre', icon: LayoutDashboard },
-  { id: 'driver_cockpit', label: 'Driver Cockpit (POV)', icon: Gauge },
-  { id: 'live_vehicles', label: 'Live Vehicles', icon: Truck },
-  { id: 'driver_intelligence', label: 'Driver Intelligence', icon: Gauge },
-  { id: 'road_risk_map', label: 'Road Risk Map', icon: MapIcon },
-  { id: 'collective_episodes', label: 'Collective Risk Episodes', icon: AlertTriangle },
-  { id: 'risk_horizon', label: 'Risk Horizon', icon: Compass },
-  { id: 'safety_relay', label: 'Safety Relay', icon: Radio },
-  { id: 'response_monitoring', label: 'Response Monitoring', icon: Activity },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'scenario_lab', label: 'Scenario Lab', icon: FlaskConical, roles: ['SUPER_ADMIN', 'FLEET_MANAGER'] },
-  { id: 'reports', label: 'Reports', icon: FileText },
-  { id: 'user_management', label: 'User Management', icon: Users, roles: ['SUPER_ADMIN'] },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'command_centre', label: 'Command Centre', section: 'OPERATIONS', icon: LayoutDashboard },
+  { id: 'driver_cockpit', label: 'Driver Cockpit (POV)', section: 'OPERATIONS', icon: Gauge },
+  { id: 'live_vehicles', label: 'Live Vehicles', section: 'OPERATIONS', icon: Truck },
+  { id: 'road_risk_map', label: 'Road Risk Map', section: 'OPERATIONS', icon: MapIcon },
+  { id: 'driver_intelligence', label: 'Driver Intelligence', section: 'INTELLIGENCE', icon: Gauge },
+  { id: 'collective_episodes', label: 'Collective Risk Episodes', section: 'INTELLIGENCE', icon: AlertTriangle },
+  { id: 'risk_horizon', label: 'Risk Horizon', section: 'INTELLIGENCE', icon: Compass },
+  { id: 'safety_relay', label: 'Safety Relay', section: 'INTELLIGENCE', icon: Radio },
+  { id: 'response_monitoring', label: 'Response Monitoring', section: 'INTELLIGENCE', icon: Activity },
+  { id: 'analytics', label: 'Analytics & AI Query', section: 'GOVERNANCE', icon: BarChart3 },
+  { id: 'scenario_lab', label: 'Scenario Lab', section: 'GOVERNANCE', icon: FlaskConical, roles: ['SUPER_ADMIN', 'FLEET_MANAGER'] },
+  { id: 'reports', label: 'Reports', section: 'GOVERNANCE', icon: FileText },
+  { id: 'user_management', label: 'User Management', section: 'GOVERNANCE', icon: Users, roles: ['SUPER_ADMIN'] },
+  { id: 'settings', label: 'Settings', section: 'GOVERNANCE', icon: Settings },
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -205,26 +206,39 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <aside
           className={`${
             sidebarCollapsed ? 'w-16' : 'w-56'
-          } shrink-0 bg-[#0d131f] border-r border-slate-800/80 flex flex-col transition-all duration-200`}
+          } shrink-0 bg-[#0b1019] border-r border-slate-800/80 flex flex-col transition-all duration-200`}
         >
-          <div className="flex-1 py-3 px-2 space-y-1 overflow-y-auto">
-            {visibleNav.map((item) => {
-              const Icon = item.icon;
-              const active = activePage === item.id;
+          <div className="flex-1 py-3 px-2 space-y-3 overflow-y-auto">
+            {(['OPERATIONS', 'INTELLIGENCE', 'GOVERNANCE'] as const).map((sec) => {
+              const items = visibleNav.filter((i) => i.section === sec);
+              if (items.length === 0) return null;
               return (
-                <button
-                  key={item.id}
-                  onClick={() => setActivePage(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
-                    active
-                      ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'
-                  }`}
-                  title={item.label}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                </button>
+                <div key={sec} className="space-y-1">
+                  {!sidebarCollapsed && (
+                    <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono tracking-wider text-slate-500">
+                      {sec}
+                    </div>
+                  )}
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activePage === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => setActivePage(item.id)}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
+                          active
+                            ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'
+                        }`}
+                        title={item.label}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               );
             })}
           </div>

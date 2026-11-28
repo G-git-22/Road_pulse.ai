@@ -129,7 +129,7 @@ export const CommandCentre: React.FC = () => {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="bg-[#0f1623] border border-slate-800 rounded-xl p-3.5">
+        <div className="rp-card rounded-xl p-3.5 border-t-2 border-t-cyan-400/70">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Connected Vehicles</span>
             <Truck className="w-4 h-4 text-cyan-400" />

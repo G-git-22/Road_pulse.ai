@@ -4,9 +4,13 @@
 
 @layer base {
   body {
-    background-color: #090d14;
+    background-color: #070a10;
     color: #e2e8f0;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   }
 
   ::-webkit-scrollbar {
@@ -15,7 +19,7 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #0b1019;
+    background: #070a10;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -28,7 +32,13 @@
   }
 }
 
+.rp-card {
+  background: linear-gradient(180deg, rgba(16, 24, 38, 0.94) 0%, rgba(11, 17, 27, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+}
+
 .leaflet-container {
-  background: #090d14 !important;
+  background: #070a10 !important;
   font-family: 'Inter', sans-serif;
 }
